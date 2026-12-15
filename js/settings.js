@@ -78,6 +78,17 @@
     lsSet('tq_assets_mode', on ? 'vector' : 'auto');
     emit();
   }
+  /* 左右手模式（投壶方向）：right = 壶在左（女官线截图口径，默认）；
+     left = 壶在右（整场镜像）。存 localStorage，与存档分离，换档不改变。 */
+  var HAND_KEY = 'tq_hand';
+  function hand() {
+    var v = lsGet(HAND_KEY, 'right');
+    return v === 'left' ? 'left' : 'right';
+  }
+  function setHand(v) {
+    lsSet(HAND_KEY, v === 'left' ? 'left' : 'right');
+    emit();
+  }
 
   /* ---------- 小工具 ---------- */
   function h(tag, cls, text) {
@@ -236,6 +247,34 @@
      *   现在图样恒为真素材，占位只在失败时静默顶上（见 assets.js TA.assetsMode）。 */
     panel.appendChild(h('div', 'set-sec', '画面'));
 
+    /* --- 左右手（投壶方向）---
+       ★2026-12-16：此前方向由「第一次触摸落在哪半屏」隐式决定，
+       同一条线两次玩方向不同却无开关可调。now 显式给一个二态按钮：
+       右手 = 壶在左（女官线截图口径，默认）；左手 = 壶在右（整场镜像）。
+       只影响投壶，下次进入该小节即按当前设定重画。 */
+    var rHand = h('div', 'set-row');
+    var tHand = h('div', 'set-txt');
+    tHand.appendChild(h('div', 'set-n', '投壶 · 左右手'));
+    tHand.appendChild(h('div', 'set-d',
+      '右手：壶在屏幕左边（默认，与女官线一致）；左手：壶在右边。下次进入投壶小节生效。'));
+    rHand.appendChild(tHand);
+    var handSw = h('button', 'set-sw', '');
+    handSw.type = 'button';
+    function refreshHand() {
+      var left = hand() === 'left';
+      handSw.textContent = left ? '左手' : '右手';
+      handSw.setAttribute('data-on', left ? '1' : '0');
+      handSw.setAttribute('aria-pressed', left ? 'true' : 'false');
+    }
+    handSw.addEventListener('click', function () {
+      setHand(hand() === 'left' ? 'right' : 'left');
+      refreshHand();
+      if (global.TQSFX) { try { global.TQSFX.play('tap'); } catch (e) {} }
+    });
+    refreshHand();
+    rHand.appendChild(handSw);
+    panel.appendChild(rHand);
+
     /* --- 关于 --- */
     panel.appendChild(h('div', 'set-sec', '关于'));
     var kv = h('div', 'set-kv');
@@ -270,6 +309,8 @@
     setSfx: setSfx,
     assetsVector: assetsVector,
     setAssetsVector: setAssetsVector,
+    hand: hand,
+    setHand: setHand,
     onChange: function (fn) { if (typeof fn === 'function') { listeners.push(fn); } },
     offChange: function (fn) {
       for (var i = listeners.length - 1; i >= 0; i--) { if (listeners[i] === fn) { listeners.splice(i, 1); } }

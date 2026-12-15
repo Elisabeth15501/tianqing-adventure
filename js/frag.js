@@ -1035,7 +1035,15 @@
       renderSteps();
       if (RICH && mg) {
         mg.next(si);
-        hint.innerHTML = '<b>' + st.label + '</b>：' + (st.tip || cfg.hint || '');
+        var tipTxt = st.tip || cfg.hint || '';
+        /* ★2026-12-16 左右手：投壶的 .iv-hint 写死「向右上拖」，
+           左手模式（壶在右）时与实际画面矛盾——这里定向换方向字。
+           画布内的 aimHintSVG/hud 已跟随镜像，仅需补舞台下这一行。 */
+        if (cfg.rich === 'touhu') {
+          var hand = (global.TQSET && global.TQSET.hand) ? global.TQSET.hand() : 'right';
+          if (hand === 'left') { tipTxt = tipTxt.replace('向右上拖', '向左上拖'); }
+        }
+        hint.innerHTML = '<b>' + st.label + '</b>：' + tipTxt;
         return;
       }
       renderBar(); renderProp();

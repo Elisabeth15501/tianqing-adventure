@@ -21,6 +21,17 @@
     if (global.TQSFX) { try { global.TQSFX.play(name); } catch (e) {} }
   }
 
+  /* 左右手模式（投壶）：TQSET 未加载/旧包无此键时默认右手。
+     right = 壶在左（女官线截图口径）；left = 壶在右（整场镜像）。
+     读设定页的 localStorage 键 tq_hand，与 TQSET.hand() 同源。 */
+  function handLeft() {
+    if (global.TQSET && global.TQSET.hand) { return global.TQSET.hand() === 'left'; }
+    try {
+      var v = global.localStorage && global.localStorage.getItem('tq_hand');
+      return v === 'left';
+    } catch (e) { return false; }
+  }
+
   var NS = 'http://www.w3.org/2000/svg';
   var W = 300, H = 210;
 
@@ -123,9 +134,23 @@
      横屏时离画面两百多像素，第一次玩的人不会低头看。 */
   function hudBar(text, count, tone) {
     var tc = tone === 'warn' ? '#8A5A3A' : (tone === 'ok' ? '#3F6B58' : '#3A3A34');
+    /* ★2026-12-16：长文案（点灯三条 22~26 字）在 272px 条里压到右侧计数，
+       真机显示为两层字叠印。做法：计数独占最右 56px，文案可用宽度随之收窄；
+       超长时按可用宽度降字号（9.5 → 8.6 → 7.8），仍放不下的把最尾部用「…」收掉。
+       短文案（汤饼/执觞等）-precision 不变，仍是 9.5。 */
+    var avail = count ? 214 : 256;          /* 从 x=24 起，扣掉右侧计数与留白 */
+    var fs = 9.5;
+    var per = fs * 1.02;                     /* 中文约 1em，粗估够用 */
+    if (text.length * per > avail) { fs = 8.6; per = fs * 1.02; }
+    if (text.length * per > avail) { fs = 7.8; per = fs * 1.02; }
+    var shown = text;
+    if (text.length * per > avail) {
+      var maxN = Math.max(1, Math.floor(avail / per) - 1);
+      shown = text.slice(0, maxN) + '…';
+    }
     return '<g id="hud" pointer-events="none">' +
       '<rect x="14" y="178" width="272" height="24" rx="7" fill="rgba(255,253,246,.92)" stroke="#D8CFBA" stroke-width="1"/>' +
-      '<text id="hudt" x="24" y="194" font-size="9.5" fill="' + tc + '">' + text + '</text>' +
+      '<text id="hudt" x="24" y="194" font-size="' + fs + '" fill="' + tc + '">' + shown + '</text>' +
       (count ? '<text id="hudc" x="276" y="194" font-size="9.5" text-anchor="end" fill="#3F6B58">' + count + '</text>' : '') +
       '</g>';
   }
@@ -151,7 +176,13 @@
       box.className = 'mg-sheet';
       var tx = document.createElement('div'); tx.className = 'mg-sheet-tx';
       var t1 = document.createElement('div'); t1.className = 'mg-sheet-t1'; t1.textContent = o.title || '';
-      var t2 = document.createElement('div'); t2.className = 'mg-sheet-t2'; t2.textContent = o.body || '';
+      var t2 = document.createElement('div');
+      /* ★2026-12-16：史官线「民俗记注」收尾要把玩家记下的三条记注全文交回屏幕。
+         默认过渡条正文是单行省略号（nowrap+ellipsis），塞不下长记注；
+         o.lines 时加 mg-sheet-lines（white-space:pre-line）允许按 \n 换行。
+         只影响显式传 lines 的调用，其余小游戏过渡条形制不变。 */
+      t2.className = 'mg-sheet-t2' + (o.lines ? ' mg-sheet-lines' : '');
+      t2.textContent = o.body || '';
       tx.appendChild(t1); tx.appendChild(t2);
       var go = document.createElement('button'); go.className = 'mg-sheet-go'; go.type = 'button';
       go.textContent = o.go || '继续';
@@ -554,9 +585,14 @@
         return s;
       }
 
-      /* 补阙这一拍：正文照旧在（★2026-11-02 修：上一版漏画了，补阙变成"一张白纸"） */
+      /* 补阙这一拍：★2026-12-16 修正——正文用 PROOF_BASE 的**正字**，不是核字阶段的讹字。
+         理由：核字＝点出错字（讹本），补阙＝补上纸脚缺口后卷子归位（校本）。
+         此前直接画 cells[i].ch（讹字），玩家补完看到的仍是错字版本，与「校毕·字句归位」矛盾。
+         两行各 12 列，与 cells 一一对应，故按 l/i 取 PROOF_BASE 同位正字。 */
       for (i = 0; i < cells.length; i++) {
-        s += '<text x="' + n1(cells[i].x) + '" y="' + n1(cells[i].y + 4.4) + '" font-size="12.6" text-anchor="middle" fill="#3A3A34">' + cells[i].ch + '</text>';
+        var rc = cells[i];
+        var rightCh = (PROOF_BASE[rc.l] || '').charAt(rc.i) || rc.ch;
+        s += '<text x="' + n1(rc.x) + '" y="' + n1(rc.y + 4.4) + '" font-size="12.6" text-anchor="middle" fill="#3A3A34">' + rightCh + '</text>';
       }
       s += '<text x="242" y="' + (PAPER.y0 + 11) + '" font-size="7.6" text-anchor="end" fill="#B3A98E" opacity=".9">残页 · 卷一百二十一</text>';
       /* 补阙：缺口是纸脚上的一块破口（不在字上），补纸用同一组顶点 */
@@ -773,11 +809,13 @@
       fly: null, flash: null, aim: null,
       cap: { sp: '', tx: '' }, tag: '',
       drag: false, sx: 0, sy: 0, dx: 0, dy: 0,
-      /* ★左右手（2026-11-04）：右手拖拽时拇指正好压在抛物线右段。
-         以「玩家第一次起手的那一侧」锁定镜像：右手 ⇒ 整场水平翻转，
-         执矢手到右边、壶到左边，弧线朝远离手指的一侧走。
-         只锁一次（mirrorLocked），避免每次起手画面左右跳。 */
-      mirror: false, mirrorLocked: false,
+      /* ★左右手（2026-12-16 改）：不再由「第一次触摸落在哪半屏」决定方向 ——
+         那是同一条线两次玩方向不同的真因（首次点右半屏就翻、点左半屏就不翻，
+         玩家无感却以为游戏随机）。现在只读设定页的显式开关：
+           右手模式(right，默认) ⇒ 壶在左、手从右拖，与女官线截图一致；
+           左手模式(left)        ⇒ 整场水平镜像，壶在右、手从左拖。
+         每次进投壶都按设定重算，不再做「锁一次」的惰性判定。 */
+      mirror: handLeft(), mirrorLocked: true,
       skip: null
     };
 
@@ -1374,8 +1412,8 @@
         return;
       }
       if (st.ph !== 'aim' || !st.armed) { return; }
-      /* 以「按下点在哪半屏」定左右手：只锁一次，后续起手不再翻 */
-      if (!st.mirrorLocked) { st.mirror = p0.x > 150; st.mirrorLocked = true; paint(); }
+      /* ★2026-12-16：方向已由设定页的左右手模式决定（st.mirror 在开局固定），
+         不再按「按下点在哪半屏」翻转 —— 后者正是同一条线两次方向不同的真因。 */
       var p = mp(p0);
       st.drag = true; st.sx = p.x; st.sy = p.y; st.dx = 0; st.dy = 0;
       guardDown(st, st.beat);
@@ -1412,7 +1450,8 @@
         if (st.dead || st.ph === 'idle' || st.ph === 'ai') { return; }   /* 开场：群臣还在投，step 归位不算起手 */
         st.ph = 'aim'; st.armed = true; st.drag = false; st.dx = 0; st.dy = 0; st.aim = null;
         st.tag = '礼官 · 第' + (i ? '二' : '一') + '矢';
-        cap('', i ? '还有一矢。壶口在那儿，矢在你手里。' : '按住画面，向右上拖——虚线就是这一矢的去向。');
+        cap('', i ? '还有一矢。壶口在那儿，矢在你手里。'
+                  : '按住画面，' + (st.mirror ? '向左上拖' : '向右上拖') + '——虚线就是这一矢的去向。');
         paint(); hooks.step(0, label());
       },
       down: down, move: move, up: up,
@@ -2763,21 +2802,30 @@ function playShiFolk(cv, hooks, cfg, ui) {
     }
     if (st.beat === 2) {
       /* 便条（S4 方案 §7.2）：三条俗记**按玩家问到的顺序**依次落到纸上；
-       * 记注一行装不下（最长 29 字），按标点断成至多两行 */
+       * 记注一行装不下（最长 29 字），按标点断成至多两行。
+       * ★2026-12-16：收尾过渡条弹起时(_finSheet)停画便条小字——
+       *   便条贴 viewBox 底边(y=144..200)，过渡条钉舞台 bottom:0，两者同区。
+       *   若都画字，7.6px 小字与过渡条正文叠影、谁都读不清。收尾帧只留空便条纸，
+       *   记注全文由过渡条独占（见 down() 收尾），玩家点「收笔」前一次读全。 */
       s += '<rect x="46" y="144" width="208" height="56" rx="4" fill="#FBF6EA" stroke="#DED7C9" stroke-width="1.2"/>';
-      var row = 0, n2;
-      for (n2 = 0; n2 < 3; n2++) {
-        var vn = st.asked[n2];
-        if (vn == null) { break; }
-        if (n2 < st.notes) {
-          var rows = folkWrap(VEND[vn].note, 20);
-          for (var r2 = 0; r2 < rows.length; r2++) {
-            s += '<text x="56" y="' + (157 + row * 8.8) + '" font-size="7.6" fill="#3A3A34">' + rows[r2] + '</text>';
+      /* ★2026-12-16：收尾帧便条只留空纸。记注全文交给过渡条独占，
+         SVG 里一个字都不重画，避免任何尺寸下与过渡条正文叠影。
+         正常落笔中(_finSheet=false)才逐条画 7.6px 小字。 */
+      if (!st._finSheet) {
+        var row = 0, n2;
+        for (n2 = 0; n2 < 3; n2++) {
+          var vn = st.asked[n2];
+          if (vn == null) { break; }
+          if (n2 < st.notes) {
+            var rows = folkWrap(VEND[vn].note, 20);
+            for (var r2 = 0; r2 < rows.length; r2++) {
+              s += '<text x="56" y="' + (157 + row * 8.8) + '" font-size="7.6" fill="#3A3A34">' + rows[r2] + '</text>';
+              row += 1;
+            }
+          } else {
+            s += '<path d="M56 ' + (154 + row * 8.8) + ' h188" stroke="#EFE7D5" stroke-width="1"/>';
             row += 1;
           }
-        } else {
-          s += '<path d="M56 ' + (154 + row * 8.8) + ' h188" stroke="#EFE7D5" stroke-width="1"/>';
-          row += 1;
         }
       }
     }
@@ -2830,10 +2878,16 @@ function playShiFolk(cv, hooks, cfg, ui) {
                 if (st.dead || !cv.svg.isConnected) { return; }
                 st.bub = -1; paint();
                 if (ui && ui.sheet) {
+                  /* ★2026-12-16 真机反馈「看不到记录了什么」：旧文案只复述最后一位摊主台词，
+                     三条记注（落笔内容）一个字都没带出。现把三条记注按问到顺序列进正文，
+                     玩家在按「落笔」之前就能读到自己记下的东西。 */
+                  var noted = st.asked.map(function (vi) { return VEND[vi].note; });
                   ui.sheet({
-                    title: '三处问过',
-                    body: last.name + '：' + last.say + '　——三句乡俗已记下，可以落笔了。',
-                    go: '落笔'
+                    title: '三处问过 · 记注待落',
+                    body: last.name + '：' + last.say + '\n你记下：\n' +
+                          noted.map(function (n, i) { return '· ' + n; }).join('\n'),
+                    go: '落笔',
+                    lines: true
                   }, goNext);
                 } else { goNext(); }
               }, 1100);
@@ -2852,8 +2906,19 @@ function playShiFolk(cv, hooks, cfg, ui) {
     if (st.notes >= 3 && !st._finSheet) {
       /* 末尾过渡条（史官线统一：与 食单/校字 同一处、同一形制） */
       st._finSheet = true;
+      paint();   /* ★收尾帧重画：撤便条小字，避免与过渡条正文叠影 */
       if (ui && ui.sheet) {
-        ui.sheet({ title: '三俗记毕', body: (cfg && cfg.done) || '记毕。', go: '收笔' }, function () { hooks.done(false); });
+        /* ★2026-12-16 真机反馈「看不到记录了什么」：便条贴 viewBox 底边(y=144..200)，
+           收尾条钉舞台底(bottom:0)盖住便条下半(实测 5 行里 3 行被遮)，
+           旧正文又只是 cfg.done 一句剧情话，三条记注全文在收尾帧根本无处可读。
+           现按问到顺序把三条记注复述进可换行的过渡条，点「收笔」前能完整读完。 */
+        var wrote = st.asked.map(function (vi) { return VEND[vi].note; });
+        ui.sheet({
+          title: '三俗记毕 · 记注入册',
+          body: wrote.map(function (n, i) { return '· ' + n; }).join('\n'),
+          go: '收笔',
+          lines: true
+        }, function () { hooks.done(false); });
       } else { hooks.done(false); }
     }
   }
@@ -3115,13 +3180,15 @@ function playShiFolk(cv, hooks, cfg, ui) {
       /* 收尾不画提示条：那块位置留给 DOM 的过渡对话框 */
       if (!st.gate) {
         if (st.beat === 0) {
-          s += ui.hud('抹布压到玻璃上来回擦——五处污迹，擦到哪处哪处就透亮',
+          /* ★2026-12-16：原文 24 字压到右侧计数「4/5 处」上造成叠字，精简到 14 字。
+             完整操作说明仍在舞台下方 .iv-hint 与底部面板，这里只留"现在做什么"。 */
+          s += ui.hud('抹布来回擦，擦到哪儿哪儿透亮',
             cleanN() + '/5 处', cleanN() >= 5 ? 'ok' : null);
         } else if (st.beat === 1) {
-          s += ui.hud('按住油壶，注到七分线——右边柱子涨进青区就是刚好，过了盂沿就溢',
+          s += ui.hud('按住油壶注到七分线，柱子进青区刚好',
             '油 ' + lampFen(oilNow()).toFixed(1) + ' / 7 分', lampBand(oilNow()) ? 'ok' : null);
         } else {
-          s += ui.hud('在芯口点三下：一下引火，二下起焰，三下落罩',
+          s += ui.hud('芯口点三下：引火 · 起焰 · 落罩',
             ['待引火', '已引火', '焰起了', '罩已落'][st.lightN || 0], null);
         }
       }

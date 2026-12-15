@@ -964,6 +964,14 @@ body.shv-open .main{overflow:hidden}
 .mg-sheet-t1{font-size:12px;line-height:1.35;color:#3A3A34}
 .mg-sheet-t2{font-size:11px;line-height:1.4;color:#6A6254;margin-top:1px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* ★2026-12-16：史官线民俗记注收尾要复述三条记注（多行）。
+   只在 JS 传 lines:true 时挂这个类，其余过渡条仍是单行省略号。
+   限高 86px + 可滚：记注再长也不撑破舞台、不挡上方便条画面。 */
+.mg-sheet-lines{white-space:pre-line;
+  background:#FBF6EA;font-size:10px;line-height:1.3;
+  touch-action:pan-y}
+/* 多行收尾条自然撑高（absolute 钉底，不挤 SVG）；整条可点，
+   记注再长也完整可读，不截断、不叠影。 */
 .mg-sheet-go{flex:0 0 auto;font-family:inherit;font-size:12px;color:#FBF7EE;background:#3F6B58;
   border:0;border-radius:14px;padding:6px 14px;cursor:pointer}
 @keyframes mgSheetIn{from{transform:translateY(8px);opacity:0}to{transform:translateY(0);opacity:1}}
