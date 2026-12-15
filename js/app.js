@@ -1423,12 +1423,28 @@
     toast.appendChild(el('div', 'got', (first ? '拾得瓷片' : '瓷片在手') + ' · 共 ' + countShards() + '/16'));
     toast.appendChild(el('div', 'name', sh.name));
     wrap.appendChild(toast);
-    var card = el('div', 'shiliao');
-    var head = el('div', 'head', '史料卡');
+    /* ★2026-12-16 真机（Mate40 短屏）：「收下瓷片」被史料卡顶出可视区、玩家须上拉才能点到。
+     *   史料卡改成**默认收起**的可收放设计：head 整条可点，点开才展开 quote+source，
+     *   再点收起。默认态只占一行（约 37px），三个按钮稳定回屏内（实测溢出 +8.6 → -78px）；
+     *   想读史料时点开、在卡内滚动，读点收起即可继续。两条线共用 showShard，一并修好。
+     *   用 class 切换而非增删节点：展开态的 quote/source 一直在树里，避免重排闪烁。 */
+    var card = el('div', 'shiliao folded');
+    var head = el('button', 'head shiliao-toggle');
+    head.setAttribute('type', 'button');
+    head.setAttribute('aria-expanded', 'false');
+    head.appendChild(el('span', 'tt', '史料卡'));
     head.appendChild(el('span', 'prov', sh.prov));
+    head.appendChild(el('span', 'fold-cue', '展开史料 ▾'));
     card.appendChild(head);
-    card.appendChild(el('div', 'quote', sh.text));
-    card.appendChild(el('div', 'source', '——' + sh.source));
+    var body = el('div', 'shiliao-body');
+    body.appendChild(el('div', 'quote', sh.text));
+    body.appendChild(el('div', 'source', '——' + sh.source));
+    card.appendChild(body);
+    head.addEventListener('click', function () {
+      var folded = card.classList.toggle('folded');
+      head.setAttribute('aria-expanded', folded ? 'false' : 'true');
+      head.querySelector('.fold-cue').textContent = folded ? '展开史料 ▾' : '收起史料 ▴';
+    });
     wrap.appendChild(card);
     /* 细看入口（P1-6）：拾得时就能拉近看釉下笔触，不必先收下再翻手札。
      * 三条路都通：内壁细看按钮（看笔触）＋细看按钮（全屏大图查看器）＋在转台上轻点（手势）。

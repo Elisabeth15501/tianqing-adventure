@@ -1359,3 +1359,28 @@ html,body{-webkit-user-select:none;-moz-user-select:none;user-select:none;
 .app > .app.load .lt{margin-top:22px}
 .app > .app.load .ld-bar{margin-top:14px}
 .app > .app.load .lt .btn{margin-top:16px}
+
+/* ===== 【10】史料卡可收放 · 修 Mate40 短屏「收下瓷片」被顶出可视区（2026-12-16 真机） =====
+ * 结构（app.js showShard）：.shiliao > button.head.shiliao-toggle（整条可点）+ .shiliao-body。
+ * 默认 .folded：只留一行 head（约 37px），三个按钮稳定回屏；点 head 展开史料全文，
+ * 在卡内滚动；再点收起。两条线共用 showShard，一并修好。 */
+.shard-occ .shiliao-toggle{display:block;width:100%;text-align:left;font-family:inherit;
+  font-size:13px;font-weight:500;color:var(--deep);background:transparent;border:0;
+  padding:0;margin:0;cursor:pointer;min-height:20px;-webkit-tap-highlight-color:transparent}
+.shard-occ .shiliao-toggle .tt{font-weight:500}
+.shard-occ .shiliao-toggle .fold-cue{float:right;font-size:11px;font-weight:400;color:var(--qing);letter-spacing:.5px}
+.shard-occ .shiliao.folded .shiliao-body{display:none}
+.shard-occ .shiliao:not(.folded) .shiliao-body{margin-top:8px}
+/* 折叠态收紧内边距：head 一行即可，省下的高度全部让给按钮（实测按钮溢出 +8.6 → -78px） */
+.shard-occ .shiliao.folded{padding:8px 12px;margin:6px 0}
+/* 矮屏档（max-height:720）既有 .quote{max-height:4.6em;overflow-y:auto} 继续作用于展开态，
+   故不在本节重复限高；短屏折叠态再收一档，极矮视口（inset120/740）也从 +132.6 → +46px。 */
+@media (max-height:720px){
+  .shard-occ .shiliao.folded{padding:6px 12px;margin:5px 0}
+}
+/* 极矮屏（如 inset120 + 640 实高）：按钮再压一档，把「收下瓷片」收回屏内。
+   只作用于碎片占台的三个按钮，不影响其他小节。 */
+@media (max-height:680px){
+  .shard-occ .shard-acts .btn{min-height:36px;padding:6px 5px;margin:2px 3px;font-size:12.5px}
+  .shard-occ .shard-toast{padding:6px 12px;margin:5px 0}
+}
