@@ -1328,3 +1328,34 @@ html,body{-webkit-user-select:none;-moz-user-select:none;user-select:none;
   .shard-acts .btn{flex:1 1 44%;min-width:0;width:auto;margin:3px 3px;padding:9px 6px;font-size:13px}
   .shard-acts .btn:nth-child(3){flex:1 1 100%}
 }
+
+/* ===== 【9】加载页全屏铺底 · 修 Mate40 短屏「入宫当值」被截（2026-12-16 真机） =====
+ * 结构：外层 .app 有 padding-top:var(--tq-top-inset)（容器 88px 起、实测可达 120px+），
+ *       内层 .app.load 是 height:100% + overflow:hidden 的子 flex 项。
+ * 旧状：内层 load 只从 inset 下沿起到视口底 ⇒ 顶部 inset 区露出 body 的 --yue 近白，
+ *       且可用高度少一截 inset ⇒ 内容底（.lt 含按钮）越界：88px 档 bottom 785>744（41px），
+ *       120px 档 bottom 817>744（73px）——正是华为 Mate40 上按钮被截去一截的机制。
+ * 修法三件套（只命中加载页，其他页面 inset 逻辑一律不动）：
+ *   ① 负 margin 抵消外层四向 padding + height 补回 inset ⇒ 渐变铺满整屏，白色带消失；
+ *   ② 内层同量 padding 把内容起点仍放在安全区下方 ⇒ 史实出处仍贴在截图那个位置（t≈inset+12），
+ *      不被平台胶囊压住；
+ *   ③ 各段间距收紧（字号不变）⇒ 按钮整体上移，短屏完整可见。
+ * 实测（CDP 模拟 500×744 视口）：88px 档按钮 bottom 714≤744、120px 档 730≤744，均 0 越界；
+ *       load t=0 b=744 全屏无白边；credits t=100/132 保持原位。 */
+.app > .app.load{
+  margin-top:calc(-1 * var(--tq-top-inset));
+  margin-bottom:calc(-1 * var(--tq-bottom-inset));
+  margin-left:calc(-1 * var(--tq-left-inset));
+  margin-right:calc(-1 * var(--tq-right-inset));
+  height:calc(100% + var(--tq-top-inset) + var(--tq-bottom-inset));
+  padding-top:var(--tq-top-inset);
+  padding-bottom:var(--tq-bottom-inset);
+  padding-left:var(--tq-left-inset);
+  padding-right:var(--tq-right-inset);
+}
+.app > .app.load .credits-btn{top:calc(12px + var(--tq-top-inset))}
+.app > .app.load .yline{margin-top:40px}
+.app > .app.load .snote{margin-top:10px}
+.app > .app.load .lt{margin-top:22px}
+.app > .app.load .ld-bar{margin-top:14px}
+.app > .app.load .lt .btn{margin-top:16px}
