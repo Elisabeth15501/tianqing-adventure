@@ -2850,10 +2850,48 @@ function playShiFolk(cv, hooks, cfg, ui) {
     return '已落 ' + st.notes + ' / 3 笔';
   }
 
+  /* ★2026-12-16 回滚两处过渡（真机反馈）：
+   *   ① 问俗：问满三人不再由 1100ms 定时器把过渡条弹到脸上。气泡留住最后一位的话，
+   *      玩家**再按一下**才出过渡条；过渡条正文回滚到 1.1.14 原样（只复述最后一位摊主），
+   *      不再把三条记注塞进正文。
+   *   ② 落笔：第三笔落下后便条保持原样（三条记注照常画在纸上），玩家**再按一下**才出
+   *      过渡条；出条那一刻才 _finSheet=true 撤便条小字，避免与过渡条叠影。
+   *   两处都把「出条」放在 up() 里：down() 只立 gate，避免同一串 pointer 事件的 pointerup
+   *   落到刚挂上的 .mg-sheet 上被当成确认，替玩家点过去。 */
+  function openAskSheet() {
+    if (st._askSheetDone) { return; }
+    st._askSheetDone = true;
+    st.bub = -1; paint();
+    var last = VEND[st.asked.length ? st.asked[st.asked.length - 1] : 2];
+    if (ui && ui.sheet) {
+      ui.sheet({
+        title: '三处问过',
+        body: last.name + '：' + last.say + '　——三句乡俗已记下，可以落笔了。',
+        go: '落笔'
+      }, function () { hooks.done(false); });
+    } else { hooks.done(false); }
+  }
+  function openFinSheet() {
+    if (st._finSheet) { return; }
+    st._finSheet = true;
+    paint();   /* 此刻才撤便条小字：此前玩家已能从容读自己记的三条 */
+    if (ui && ui.sheet) {
+      var wrote = st.asked.map(function (vi) { return VEND[vi].note; });
+      ui.sheet({
+        title: '三俗记毕 · 记注入册',
+        body: wrote.map(function (n, i) { return '· ' + n; }).join('\n'),
+        go: '收笔',
+        lines: true
+      }, function () { hooks.done(false); });
+    } else { hooks.done(false); }
+  }
+
   function down(p) {
     guardDown(st, st.beat);
     if (st.beat === 0) { st.drag = true; st.sx = p.x; st.so = st.off; return; }
     if (st.beat === 1) {
+      /* 问俗 gate 已立：这一按是「再按一下」的确认按，等 up() 出过渡条；不再点摊主、不再拖动 */
+      if (st._askReady) { st.askHit = true; st._askConfirm = true; return; }
       /* 先判点没点中摊主；点空不急着报"这里没人"——先让他拖（问俗这一拍要能继续逛） */
       for (var i = 0; i < 3; i++) {
         if (Math.abs(p.x + st.off - VEND[i].x) < 26 && p.y > 60 && p.y < 104) {
@@ -2861,36 +2899,14 @@ function playShiFolk(cv, hooks, cfg, ui) {
           if (st.asked.indexOf(i) < 0) {
             st.asked.push(i); st.bub = i; sfx('select');
             paint(); hooks.step(prog(), lab()); hooks.tip(VEND[i].name + '：' + VEND[i].say);
-            /* ★第三位摊主（2026-11-02 手机实测「问俗缺了第三位回答」）：
-             *   旧实现问满三人**立刻** hooks.done —— 第三句台词只写在 hooks.tip 里，
-             *   而 tip 落在 .iv-hint 上，关掉教学就整条不显示；即便开着，也只是一闪就被
-             *   「落笔」这一拍顶掉。现在：先把第三位的话留在气泡里 1.1 秒，
-             *   再走一张过渡条（把三句乡俗收成一句），玩家点「落笔」才进第三拍。 */
+            /* ★2026-12-16 回滚到 1.1.14：问满三人**不再自动弹过渡条**。
+             *   只立一个 gate，把第三位的话留在气泡里；玩家再按一下（见 up()）才出
+             *   1.1.14 原样的过渡条（只复述最后一位摊主），点「落笔」进第三拍。
+             *   顺带根除 1100ms 残留定时器把 hooks.done 打进下一段剧情的老隐患。 */
             if (st.asked.length >= 3) {
-              var last = VEND[i];
               st.bub = i; paint();
-              var goNext = function () {
-                if (st._askDone) { return; }
-                st._askDone = true;
-                hooks.done(false);
-              };
-              setTimeout(function () {
-                if (st.dead || !cv.svg.isConnected) { return; }
-                st.bub = -1; paint();
-                if (ui && ui.sheet) {
-                  /* ★2026-12-16 真机反馈「看不到记录了什么」：旧文案只复述最后一位摊主台词，
-                     三条记注（落笔内容）一个字都没带出。现把三条记注按问到顺序列进正文，
-                     玩家在按「落笔」之前就能读到自己记下的东西。 */
-                  var noted = st.asked.map(function (vi) { return VEND[vi].note; });
-                  ui.sheet({
-                    title: '三处问过 · 记注待落',
-                    body: last.name + '：' + last.say + '\n你记下：\n' +
-                          noted.map(function (n, i) { return '· ' + n; }).join('\n'),
-                    go: '落笔',
-                    lines: true
-                  }, goNext);
-                } else { goNext(); }
-              }, 1100);
+              hooks.tip('三处问过 · 再按一下，落笔');
+              st._askReady = true; st._askConfirm = false;   /* 本按是第三问，不算确认 */
             }
           } else {
             st.rep = i; st.repT = now(); paint();    /* 点到已问：不计数，朱点闪一下 */
@@ -2901,25 +2917,14 @@ function playShiFolk(cv, hooks, cfg, ui) {
       st.askHit = false; st.drag = true; st.sx = p.x; st.so = st.off; st.moved = 0;
       return;
     }
+    /* ★2026-12-16 落笔 gate：第三笔落下后**不立刻**出过渡条，便条三条记注留在纸上，
+       玩家能看到自己记了什么。再按一下（见 up()）才翻过渡条。 */
+    if (st._finReady) { st._finConfirm = true; return; }   /* 确认按：等 up() 出过渡条 */
     if (st.notes >= 3 || p.y < 150) { return; }
     st.notes++; paint(); hooks.step(prog(), lab());
     if (st.notes >= 3 && !st._finSheet) {
-      /* 末尾过渡条（史官线统一：与 食单/校字 同一处、同一形制） */
-      st._finSheet = true;
-      paint();   /* ★收尾帧重画：撤便条小字，避免与过渡条正文叠影 */
-      if (ui && ui.sheet) {
-        /* ★2026-12-16 真机反馈「看不到记录了什么」：便条贴 viewBox 底边(y=144..200)，
-           收尾条钉舞台底(bottom:0)盖住便条下半(实测 5 行里 3 行被遮)，
-           旧正文又只是 cfg.done 一句剧情话，三条记注全文在收尾帧根本无处可读。
-           现按问到顺序把三条记注复述进可换行的过渡条，点「收笔」前能完整读完。 */
-        var wrote = st.asked.map(function (vi) { return VEND[vi].note; });
-        ui.sheet({
-          title: '三俗记毕 · 记注入册',
-          body: wrote.map(function (n, i) { return '· ' + n; }).join('\n'),
-          go: '收笔',
-          lines: true
-        }, function () { hooks.done(false); });
-      } else { hooks.done(false); }
+      st._finReady = true; st._finConfirm = false;   /* 本按是第三笔，不算确认 */
+      hooks.tip('三笔已落 · 再按一下，收笔');
     }
   }
   function move(p) {
@@ -2939,6 +2944,18 @@ function playShiFolk(cv, hooks, cfg, ui) {
   }
   function up() {
     if (!guardUp(st, st.beat)) { return; }
+    /* ★2026-12-16：gate 在抬起这一刻才出过渡条，整条 pointer 序列已结束，
+       不会把同一次触摸的 pointerup 误判成对过渡条的确认。 */
+    if (st.beat === 1 && st._askReady && st._askConfirm) {
+      st.drag = false; st.moved = 0;
+      openAskSheet();
+      return;
+    }
+    if (st.beat === 2 && st._finReady && st._finConfirm) {
+      st.drag = false; st.moved = 0;
+      openFinSheet();
+      return;
+    }
     /* 问俗：几乎没动过就是"点了空处"（S4 方案 §5.3 气泡文案） */
     if (st.beat === 1 && !st.askHit && (st.moved || 0) < 8) { hooks.tip('桥上人多，摊主在幌子底下。'); }
     st.drag = false; st.moved = 0;
@@ -2957,6 +2974,8 @@ function playShiFolk(cv, hooks, cfg, ui) {
     state: function () {
       return { beat: st.beat, off: Math.round(st.off), seen: st.seen.slice(),
                asked: st.asked.slice(), notes: st.notes,
+               askReady: !!st._askReady, askSheetDone: !!st._askSheetDone,
+               finReady: !!st._finReady, finSheet: !!st._finSheet,
                pano: !!(pano && pano.ok), panoSrc: pano ? pano.src : null, sw: SW,
                vend: VEND.map(function (v) { return Math.round(v.x); }) };
     }

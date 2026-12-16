@@ -126,7 +126,10 @@ body{background:var(--yue);color:var(--ink);font-family:-apple-system,"PingFang 
 .load{height:100%;position:relative;overflow:hidden;background:radial-gradient(circle at 50% 38%,#9DB6B0,#5E7F7C 52%,#22383C)}
 .app.load{justify-content:center;align-items:center}
 .quote-wrap{position:relative;z-index:0;display:flex;justify-content:center}
-.load .vessel-wm{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);height:370px;width:auto;margin-top:-10px;z-index:-1;pointer-events:none}
+/* 纸槌瓶上移（2026-12-16 真机 Mate40）：瓶底改为贴金线锚定，离金线 16px，与印章离金线 16px 等距。
+ * 旧 top:50%+translate(-50%,-50%)+margin-top:-10px 会让瓶底压到/越过金线（390×844 时越过 7px）。
+ * bottom:-24px = 金线 margin-top(40px) - 目标间距(16px)，各断点通用（金线 40px 为全局规则）。 */
+.load .vessel-wm{position:absolute;left:50%;bottom:-24px;transform:translateX(-50%);height:370px;width:auto;z-index:-1;pointer-events:none}
 .load .vessel-wm svg{height:100%;width:auto;display:block}
 .yupi{display:flex;position:relative;z-index:1}
 .yupi .col{display:flex;flex-direction:column;align-items:center}
